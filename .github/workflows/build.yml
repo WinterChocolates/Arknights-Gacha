@@ -41,6 +41,9 @@ jobs:
         if: ${{ startsWith(github.ref, 'refs/tags/v') }}
         run: go tool nsgo build -target windows_x64 -version "${GITHUB_REF_NAME#v}"
 
+      - name: 移除仅用于 macOS / Linux 的安装脚本
+        run: rm -f dist/releases/install.sh
+
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
