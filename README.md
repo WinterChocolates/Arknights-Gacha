@@ -72,6 +72,41 @@
 
 覆盖升级会保留原 `userData/`（账号、设置、寻访记录）。
 
+### 使用 `install.ps1` 一键安装（PowerShell）
+
+不想手动打开 Releases 页面下载时，可以在 Windows 的 **PowerShell**（Windows PowerShell 5.1 或 PowerShell 7 均可）中运行一行命令，自动下载最新安装包并静默安装：
+
+```powershell
+irm https://github.com/WinterChocolates/Arknights-Gacha/releases/latest/download/install.ps1 | iex
+```
+
+脚本会自动完成以下步骤：
+
+1. 识别 CPU 架构，拼出对应的安装包名 `arknights-gacha-<版本>-windows-<架构>-setup.exe`。
+2. 从 GitHub Release 下载安装包与 `.sha256` 校验文件到临时目录。
+3. 校验 SHA-256 哈希，不一致会报错中止。
+4. 以 `/S` 静默模式运行安装器（按当前用户安装、无需管理员权限；若程序正在运行会自动关闭），完成后清理临时文件。
+
+覆盖升级同样保留原 `userData/`（账号、设置、寻访记录）。此方式只安装安装版（`setup.exe`），如需便携版请手动下载 `.exe`。
+
+可选环境变量：
+
+- **指定安装某个版本**（不设置则默认使用脚本所属 Release 的版本）：
+
+  ```powershell
+  $env:ARKNIGHTS_GACHA_VERSION = "1.1.0"
+  irm https://github.com/WinterChocolates/Arknights-Gacha/releases/latest/download/install.ps1 | iex
+  Remove-Item Env:\ARKNIGHTS_GACHA_VERSION
+  ```
+
+- **使用镜像或下载加速地址**（设为 Release 文件所在目录的 URL，不带末尾斜杠）：
+
+  ```powershell
+  $env:ARKNIGHTS_GACHA_DOWNLOAD_URL = "https://你的镜像前缀/https://github.com/WinterChocolates/Arknights-Gacha/releases/download/v1.1.0"
+  irm https://github.com/WinterChocolates/Arknights-Gacha/releases/latest/download/install.ps1 | iex
+  Remove-Item Env:\ARKNIGHTS_GACHA_DOWNLOAD_URL
+  ```
+
 ## 数据存储位置
 
 **exe 同级目录下的 `userData/`**（会创建 `gachaData` 子目录并写入测试文件验证目录确实可写）；该目录不可写时（例如装在受保护路径）退回 `%LOCALAPPDATA%\com.winterchocolates.arknightsgacha`。
