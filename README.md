@@ -31,16 +31,16 @@
 
 - **添加账号同步**：粘贴 Token 添加账号，自动拉取绑定角色列表，选择角色后立即开始首次同步。
 - **增量同步**：逐卡池翻页，遇到本地已有记录即停止（后续页只会更旧），秒级拿到最新记录。
-- **全量同步**：一直翻到 `hasMore = false`，用于补齐本地缺失的历史记录。**(全量同步在顶栏「⋯」菜单里)**
+- **全量同步**：一直翻到 `hasMore = false`，用于补齐本地缺失的历史记录。**（在顶栏「更多同步选项」菜单里）**
 - **重复记录自动去重**：以 `gachaTs|pos|charId` 为键合并，已存在记录保留本地 `isNew`（不会回退），并接受官方对干员名 / 卡池名 / 星级的修正。
 - **同步进度可视化**：同步过程中显示阶段、当前卡池（第 N / 共 M）、页码与新增条数，可随时取消。
-- **会话隔离**：每轮同步前重置 reqwest 的 cookie jar，避免沿用上一个账号的角色会话。
+- **会话隔离**：每轮同步使用独立 HTTP 会话与 Cookie Jar，避免沿用上一个账号的角色会话。
 - **错误分级**：Token 失效 / 401 / 403 / 用户取消会中断整轮同步；单个卡池失败只让该轮记为「部分成功」。
 
 ### 统计与展示
 
 - **总览看板**：总抽数、6★ 数量、6★ 出率、平均出 6★、当前垫抽、新干员数、卡池数。
-- **稀有度分布图表**：ECharts 环形图，按 1★ ~ 6★ 展示数量与占比。
+- **稀有度分布图表**：环形图，按 1★ ~ 6★ 展示数量与占比。
 - **历史出货统计**：最近的 6★ 最多 12 条，附「这发出货垫了多少抽」与所属卡池，并标记首次获得的「New」。
 - **卡池明细**：按卡池聚合抽数、6★ 数量、6★ 率与最近一抽时间（最多 15 行）。
 - **分类视图**：统计页与记录页都支持按官方卡池分类（限定 / 常驻 / 中坚…）筛选；选中分类后所有指标按该分类重算。
@@ -54,10 +54,9 @@
 
 ## 技术栈
 
-- **前端**：Nuxt 4 + Vue 3 + TypeScript
-- **UI**：@nuxt/ui
-- **图表**：ECharts
-- **桌面端**：Tauri 2
+- **语言与框架**：Go 1.27 + NSGo v0.8.0（`github.com/nsgo-dev/nsgo`，各平台原生控件绘制，Windows 桌面端无 WebView2 依赖）
+- **网络**：Go `net/http`（独立 Cookie Jar + 系统代理 `systemproxy`）
+- **图表**：NSGo `base/plot` 环形图
 
 整体架构参考了 [endfield-gacha](https://github.com/bhaoo/endfield-gacha)，接口链路按明日方舟官方寻访页适配。
 
@@ -67,15 +66,15 @@
 
 1. 前往 [Releases](https://github.com/WinterChocolates/Arknights-Gacha/releases) 页面。
 2. 下载最新版本中的安装包或便携版：
-   - 安装版：`Arknights.Gacha_x.y.z_x64-setup.exe`（当前用户安装，无需管理员权限）
-   - 便携版：`Arknights.Gacha_x.y.z_x64-portable.exe`（双击直接运行）
+   - 安装版：Release 中的 `*-setup.exe`（NSGo 生成的当前用户安装包，自带卸载器，无需管理员权限）
+   - 便携版：Release 中的便携版 `.exe`（单独的可执行文件，双击直接运行）
 3. 运行即可（便携版请确保应用所在目录具备写入权限，以便创建 / 写入 `userData/`）。
 
 覆盖升级会保留原 `userData/`（账号、设置、寻访记录）。
 
 ## 数据存储位置
 
-**exe 同级目录下的 `userData/`**；该目录不可写时（例如装在受保护路径）退回 `%LOCALAPPDATA%\com.winterchocolates.arknightsgacha`。
+**exe 同级目录下的 `userData/`**（会创建 `gachaData` 子目录并写入测试文件验证目录确实可写）；该目录不可写时（例如装在受保护路径）退回 `%LOCALAPPDATA%\com.winterchocolates.arknightsgacha`。
 
 ```
 userData/
@@ -88,8 +87,22 @@ userData/
 
 - 写入采用「临时文件 + rename」的原子替换，并保留上一版 `.bak`；主文件损坏或为空时读取自动回退到备份。
 - 设置页会显示当前实际使用的数据目录。
-- 开发态是 `src-tauri/target/debug/userData/`，安装后是「安装目录\userData\」（默认 `%LOCALAPPDATA%\Programs\Arknights Gacha`）。
-- 浏览器内核（WebView2）的数据目录 `EBWebView/` 同样放在 exe 同级目录，不写入 AppData；目录不可写时退回系统默认。旧版本在 `%LOCALAPPDATA%\com.winterchocolates.arknightsgacha` 留下的 `EBWebView` 升级后可手动删除。
+- 开发态（`go tool nsgo dev`）落在项目根目录的 `userData/`（通过开发环境变量自动识别，不落到临时构建目录，并已被 `.gitignore` 忽略）；安装后默认是「安装目录\userData\」（默认 `%LOCALAPPDATA%\Programs\Arknights Gacha`）。
+- 桌面端使用原生控件绘制，不再使用 WebView2，因此不再产生 `EBWebView/` 目录。
+
+## 本地开发与构建
+
+需要 Go 1.27.5+。仓库通过 `go.mod` 的 `tool` 指令锁定 NSGo v0.8.0，统一使用 `go tool nsgo` 执行命令：
+
+```sh
+go tool nsgo dev            # 桌面开发（热重载；在 Windows 开发机上直接运行本机原生窗口）
+go tool nsgo check -target windows_x64
+go tool nsgo test ./internal/gacha ./internal/appui
+go tool nsgo build -target windows_x64
+```
+
+- `nsgo dev` 的 `dev.target` 为 `native`：在 Windows 机器上直接 `go tool nsgo dev` 即可打开本机窗口并热重载；在 Linux/macOS 上编译本机原生后端则需要对应桌面环境依赖。
+- 构建 Windows 发布包无需 Windows 机器（纯 Go 交叉编译与安装包生成）：运行 `go tool nsgo build -target windows_x64` 后，安装包（`*-setup.exe`）与便携版 `.exe` 都会输出到 `dist/releases/`。
 
 ## 使用说明
 
@@ -107,7 +120,7 @@ userData/
 2. 从角色列表中选择要同步的角色（默认角色已预选）。
 3. 点「添加并同步」，本地没有记录时会立刻跑一次增量同步。
 
-添加成功后，可在顶部账号下拉框切换角色进行同步与查看。Token 只写入本机 `config.json`，返回给页面时会剥掉凭证字段。
+添加成功后，可在顶部账号下拉框切换角色进行同步与查看。Token 只写入本机 `config.json`，不会上传到任何第三方服务。
 
 > [!CAUTION]
 > Bilibili 渠道服 ⚠ 注意
@@ -118,28 +131,28 @@ userData/
 
 1. 先在顶部选择需要查看的角色账号。
 2. 点击 **增量同步**，仅拉取新的寻访记录（秒级完成）。
-3. 如果怀疑本地记录缺失，点击顶栏「⋯」→ **全量同步（重抓全部历史）**。
+3. 如果怀疑本地记录缺失，点击顶栏「更多同步选项」→ **全量同步（重抓全部历史）**。
 4. 同步完成后，可在抽卡统计 / 寻访记录页面查看结果。
 
 同步链路：Token → 账号 app token → 绑定角色列表 → `u8_token_by_uid` → 角色登录（`X-Role-Token`）→ `gacha/cate` 卡池分类 → 每个分类按 `gachaTs + pos` 游标翻页 `gacha/history`。
 
 ### 同步设置
 
-设置页可调整同步参数，写入前会做范围钳制（输入框的键盘范围更窄，直接填数也仍会被钳制）：
+设置页可调整同步参数，写入前会做范围钳制：
 
-| 设置 | 默认 | 输入框范围 | 写入钳制范围 | 说明 |
-| --- | --- | --- | --- | --- |
-| `pageSize` | 50 | 10 ~ 50（步长 10） | 1 ~ 50 | 每页条数，官方接口上限 50 |
-| `delayMinMs` / `delayMaxMs` | 400 / 900 | 0 ~ 10 000 / 0 ~ 20 000 | 0 ~ 10 000 / ≥ 下限 ~ 20 000 | 翻页之间的随机延迟，防风控 |
-| `maxRetries` | 3 | 0 ~ 6 | 0 ~ 10 | 单页失败重试次数（仅 0 / 408 / 425 / 429 / 5xx 重试） |
-| `requestTimeoutMs` | 15 000 | 3 000 ~ 60 000 | 1 000 ~ 120 000 | 单次请求超时（毫秒） |
-| `maxPagesPerCategory` | 400 | 10 ~ 2 000 | 1 ~ 5 000 | 单卡池翻页上限，防止异常响应死循环 |
+| 设置 | 默认 | 写入钳制范围 | 说明 |
+| --- | --- | --- | --- |
+| `pageSize` | 50 | 1 ~ 50 | 每页条数，官方接口上限 50 |
+| `delayMinMs` / `delayMaxMs` | 400 / 900 | 0 ~ 10 000 / ≥ 下限 ~ 20 000 | 翻页之间的随机延迟，防风控 |
+| `maxRetries` | 3 | 0 ~ 10 | 单页失败重试次数（仅 0 / 408 / 425 / 429 / 5xx 重试） |
+| `requestTimeoutMs` | 15 000 | 1 000 ~ 120 000 | 单次请求超时（毫秒） |
+| `maxPagesPerCategory` | 400 | 1 ~ 5 000 | 单卡池翻页上限，防止异常响应死循环 |
 
 重试退避为 `400ms × 2^(n-1) + 抖动`（上限 8s）；响应带 `Retry-After` 时优先采用（上限 10s）。
 
 ### 导出数据
 
-首页 / 记录页 / 设置页都有「导出 CSV」与「JSON 备份」，导出的是当前账号的全部记录，写入系统「下载」目录：
+记录页与设置页都有「导出 CSV」与「JSON 备份」，导出的是当前账号的全部记录（不受当前筛选条件影响），写入系统「下载」目录：
 
 - CSV：`arknights-gacha-<uid>-<时间戳>.csv`
 - JSON：`arknights-gacha-<uid>.json`
